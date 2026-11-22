@@ -37,7 +37,7 @@ FIELDS = [
     "scraped_at", "days_before", "date", "origin", "destination",
     "dep_time", "arr_time", "arr_day_offset", "dep_datetime", "arr_datetime",
     "airline", "duration_min", "stops", "layover",
-    "co2_kg", "emissions_pct", "price_usd",
+    "emissions_pct", "price_usd",
 ]
 
 TIME_RE = re.compile(r"^(\d{1,2}:\d{2}\s?[AP]M)\s?(\+\d)?$")
@@ -183,7 +183,6 @@ def parse_flight(text):
         "duration_min": duration,
         "stops": stops,
         "layover": layover or "",
-        "co2_kg": co2 if co2 is not None else "",
         "emissions_pct": emis if emis is not None else "",
         "price_usd": price,
     }

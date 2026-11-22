@@ -299,7 +299,6 @@ def parse_flight_text(text: str, flight_date_str: str) -> Optional[Dict]:
         "duration_min": duration,
         "stops": stops,
         "layover": layover or "",
-        "co2_kg": co2 if co2 is not None else "",
         "emissions_pct": emis if emis is not None else "",
         "price_usd": price,
     }
@@ -616,7 +615,6 @@ def _scrape_worker_chunk(
                         "days_before": days_before,
                         "day_of_week": day_of_week,
                         "distance_km": calculate_distance_km(origin, destination),
-                        "co2_kg": best.get("co2_kg"),
                         "source_url": url,
                         "adults": 1
                     }
@@ -1028,7 +1026,6 @@ def _scrape_round_trip_worker_chunk(
                             "days_before": days_before,
                             "day_of_week": day_of_week,
                             "distance_km": calculate_distance_km(origin, destination),
-                            "co2_kg": best_flight.get("co2_kg") if best_flight else None,
                             "source_url": ret_url,
                             "adults": 1
                         }

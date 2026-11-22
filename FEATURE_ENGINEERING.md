@@ -23,7 +23,6 @@ These features cannot be calculated or derived from existing columns and are sto
 | `arrival_time` | `VARCHAR(20)` | Scheduled local arrival time (`HH:MM`, 24-hour) |
 | `duration_minutes` | `INT` | Total trip duration in minutes |
 | `distance_km` | `INT` | Great Circle flight distance between airports in kilometers |
-| `co2_kg` | `INT` | Flight carbon emissions in kilograms of CO2e (from Google Flights) |
 | `airline` | `TEXT` | Operating / ticketing airline name |
 | `airline_code` | `VARCHAR(10)` | 2-letter IATA airline code |
 | `stops` | `VARCHAR(50)` | Stop label (`'Nonstop'`, `'1 stop'`, `'2 stops'`) |
@@ -223,7 +222,6 @@ SELECT
     stop_count,
     is_self_transfer,
     airline,
-    co2_kg,
     current_lowest_price AS price_usd,
     price_delta,
     price_rating,

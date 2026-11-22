@@ -23,7 +23,6 @@ Continuously monitors and predicts airfares across the **Top 250 global flight r
   - Cross-date typical range caching and automatic inheritance.
 - **Ground-Truth Physical Metrics:**
   - **Flight Distance (`distance_km`):** Automatically computes Great Circle distance using the Haversine formula and 143 airport GPS coordinates (`airports_coords.json`). 100% backfilled across all 374k+ existing rows.
-  - **Carbon Emissions (`co2_kg`):** Live extraction of aircraft emissions directly from Google Flights flight cards.
 - **High-Performance Atomic Database Pipeline (`database.py`):**
   - **Dual Supabase Databases:** Dedicated connection-pooled projects for One-Way and Round-Trip.
   - **Atomic Batch Ingestion:** High-speed `execute_values` insertion eliminates database lock contention and connection pool exhaustion.
@@ -52,13 +51,13 @@ flowchart LR
 
 ---
 
-## Canonical Database Schema (38 Columns)
+## Canonical Database Schema (37 Columns)
 
 1. **Route & Airport:** `id`, `origin_code`, `destination_code`, `origin_city`, `destination_city`, `origin_country`, `destination_country`, `departure_airport_name`, `arrival_airport_name`
 2. **Timing & Schedule:** `departure_date`, `return_date`, `departure_time`, `arrival_time`, `total_time`, `duration_minutes`, `days_before`, `day_of_week`
 3. **Pricing & Intelligence:** `current_lowest_price`, `currency`, `price_delta`, `price_rating`, `price_labels`, `prediction_advice`, `typical_price_min`, `typical_price_max`, `typical_price_range`
 4. **Flight Details:** `airline`, `airline_code`, `airline_logo`, `stops`, `stop_count`, `stop_details`, `is_self_transfer`, `adults`, `source_url`
-5. **Ground Truth Metrics:** `distance_km`, `co2_kg`
+5. **Ground Truth Metrics:** `distance_km`
 6. **Audit Metadata:** `scraped_at`
 
 ---

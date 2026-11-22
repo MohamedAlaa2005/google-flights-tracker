@@ -61,7 +61,6 @@ flowchart TD
 - **Google Price Intelligence Extraction:**
   - Extracts official Google predicted price brackets (`typical_price_min`, `typical_price_max`, `typical_price_range`).
   - Extracts Google flight ratings (`cheapest`, `low`, `typical`, `high`) and advice strings.
-- **Carbon Footprint Tracking:** Parses live aircraft carbon emissions (`co2_kg`) directly from Google Flights flight cards.
 - **Geographic Distance Integration:** Uses the Haversine formula with [`airports_coords.json`](file:///e:/downloads/hopper-flight-price-scraper-&-intelligence-tracker/airports_coords.json) to compute exact Great Circle flight distances (`distance_km`) for all 143 airport codes with zero network overhead.
 
 ### B. High-Performance Database Pipeline (`database.py`)
@@ -100,7 +99,7 @@ All duplicate, composite, and legacy Hopper columns were permanently removed. Bo
 | **Dates & Scheduling** | `departure_date`, `return_date`, `departure_time`, `arrival_time`, `total_time`, `duration_minutes`, `days_before`, `day_of_week` |
 | **Pricing & Intelligence** | `current_lowest_price`, `currency`, `price_delta`, `price_rating`, `price_labels`, `prediction_advice`, `typical_price_min`, `typical_price_max`, `typical_price_range` |
 | **Flight Details** | `airline`, `airline_code`, `airline_logo`, `stops`, `stop_count`, `stop_details`, `is_self_transfer`, `adults`, `source_url` |
-| **Ground-Truth Metrics** | `distance_km` *(Haversine Great Circle distance)*, `co2_kg` *(Google Flights carbon emission)* |
+| **Ground-Truth Metrics** | `distance_km` *(Haversine Great Circle distance)* |
 | **Audit Metadata** | `scraped_at` *(TIMESTAMPTZ)* |
 
 ---
