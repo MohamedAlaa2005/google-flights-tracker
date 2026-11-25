@@ -9,7 +9,7 @@ import subprocess
 import threading
 from concurrent.futures import ThreadPoolExecutor
 import urllib.request
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
 from pathlib import Path
 from typing import Optional, List, Dict, Callable
 
@@ -44,6 +44,66 @@ STOPS_RE = re.compile(r"^(Nonstop|\d+\s+stops?)$", re.I)
 CO2_RE = re.compile(r"([\d,]+)\s*kg CO2e")
 EMIS_RE = re.compile(r"([+-]?\d+)%\s*emissions")
 PRICE_RE = re.compile(r"^\$(\d[\d,]*)$")
+
+AIRLINE_IATA_MAP = {
+    "aegean": "A3", "aer lingus": "EI", "aeromexico": "AM", "air arabia": "G9",
+    "air astana": "KC", "air canada": "AC", "air china": "CA", "air europa": "UX",
+    "air france": "AF", "air india": "AI", "air india express": "IX", "air macau": "NX",
+    "air new zealand": "NZ", "air serbia": "JU", "airasia": "AK", "airasia x": "D7",
+    "akasa air": "QP", "alaska": "AS", "all nippon airways": "NH", "ana": "NH",
+    "allegiant": "G4", "american": "AA", "asiana": "OZ", "austrian": "OS",
+    "avianca": "AV", "azul": "AD", "bamboo airways": "QH", "batik air": "ID",
+    "british airways": "BA", "brussels airlines": "SN", "cathay pacific": "CX",
+    "cebu pacific": "5J", "china airlines": "CI", "china eastern": "MU",
+    "china southern": "CZ", "condor": "DE", "copa": "CM", "delta": "DL",
+    "easyjet": "U2", "egyptair": "MS", "el al": "LY", "emirates": "EK",
+    "ethiopian": "ET", "etihad": "EY", "eurowings": "EW", "eva air": "BR",
+    "fiji airways": "FJ", "finnair": "AY", "flair airlines": "F8", "flyadeal": "F3",
+    "flydubai": "FZ", "flynas": "XY", "frontier": "F9", "garuda indonesia": "GA",
+    "gol": "G3", "gulf air": "GF", "hainan": "HU", "hawaiian": "HA",
+    "iberia": "IB", "icelandair": "FI", "indigo": "6E", "ita": "AZ",
+    "jal": "JL", "jazeera airways": "J9", "jeju air": "7C", "jet2": "LS",
+    "jetblue": "B6", "jetstar": "JQ", "jin air": "LJ", "kenya airways": "KQ",
+    "klm": "KL", "korean air": "KE", "kuwait airways": "KU", "latam": "LA",
+    "lot": "LO", "lufthansa": "LH", "malaysia airlines": "MH",
+    "middle east airlines": "ME", "norse atlantic": "N0", "norwegian": "DY",
+    "oman air": "WY", "pegasus": "PC", "philippine airlines": "PR",
+    "play": "OG", "porter": "PD", "qantas": "QF", "qatar airways": "QR",
+    "royal air maroc": "AT", "royal brunei": "BI", "royal jordanian": "RJ",
+    "ryanair": "FR", "sas": "SK", "saudia": "SV", "scoot": "TR",
+    "shenzhen": "ZH", "singapore airlines": "SQ", "sky airline": "H2",
+    "southwest": "WN", "spicejet": "SG", "spirit": "NK", "spring airlines": "9C",
+    "srilankan": "UL", "sunexpress": "XQ", "swiss": "LX", "tap air portugal": "TP",
+    "thai airways": "TG", "transavia": "TO", "tui": "BY", "turkish airlines": "TK",
+    "t'way air": "TW", "united": "UA", "vietjet": "VJ", "vietnam airlines": "VN",
+    "virgin atlantic": "VS", "virgin australia": "VA", "viva": "VB",
+    "viva aerobus": "VB", "volaris": "Y4", "vueling": "VY", "westjet": "WS",
+    "wizz air": "W6", "wizz air malta": "W4", "zipair": "ZG",
+}
+
+
+def clean_airline_name(raw: str) -> str:
+    """Strips codeshare 'Operated by ...' suffixes and normalizes whitespace."""
+    if not raw:
+        return "Unknown"
+    cleaned = re.sub(r"\s*Operated by.*$", "", raw, flags=re.I).strip()
+    return cleaned or raw.strip() or "Unknown"
+
+
+def get_airline_code(airline_name: str) -> Optional[str]:
+    """Maps an airline name to its real 2-letter IATA code when known."""
+    if not airline_name or airline_name in ("Unknown", "Multiple Airlines", "Google Flights"):
+        return None
+    low = airline_name.lower().strip()
+    if low in AIRLINE_IATA_MAP:
+        return AIRLINE_IATA_MAP[low]
+    first_part = low.split(",")[0].strip()
+    if first_part in AIRLINE_IATA_MAP:
+        return AIRLINE_IATA_MAP[first_part]
+    for name_key, code in sorted(AIRLINE_IATA_MAP.items(), key=lambda kv: -len(kv[0])):
+        if low.startswith(name_key):
+            return code
+    return None
 
 # Thread-safe in-memory cache for route typical price ranges
 ROUTE_RANGE_CACHE: Dict = {}
@@ -287,6 +347,7 @@ def parse_flight_text(text: str, flight_date_str: str) -> Optional[Dict]:
         "self-transfer" in airline.lower() or
         "separate tickets" in text.lower()
     )
+    airline = clean_airline_name(airline)
 
     return {
         "dep_time": dep24,
@@ -516,7 +577,7 @@ def _scrape_worker_chunk(
             target_date_str = (current_dt + timedelta(days=day_idx)).strftime("%Y-%m-%d")
             url = (
                 "https://www.google.com/travel/flights"
-                f"?q=Flights%20to%20{destination}%20from%20{origin}%20on%20{target_date_str}%20oneway"
+                f"?q=Flights%20from%20{origin}%20airport%20to%20{destination}%20airport%20on%20{target_date_str}%20oneway"
                 f"&curr={currency}&hl=en&gl=eg"
             )
 
@@ -577,8 +638,10 @@ def _scrape_worker_chunk(
                     total_time_str = f"{dur_h}h {dur_m}m" if dur_h > 0 else f"{dur_m}m"
 
                     d0_obj = datetime.strptime(target_date_str, "%Y-%m-%d").date()
-                    days_before = max(0, (d0_obj - date.today()).days)
+                    utc_today = datetime.now(timezone.utc).date()
+                    days_before = max(0, (d0_obj - utc_today).days)
                     day_of_week = d0_obj.strftime("%A")
+                    iata_code = get_airline_code(best["airline"])
 
                     record = {
                         "id": f"GF_{origin}_{destination}_{target_date_str}",
@@ -602,8 +665,8 @@ def _scrape_worker_chunk(
                         "typical_price_max": eval_insights.get("typical_max"),
                         "typical_price_range": eval_insights.get("typical_range", ""),
                         "airline": best["airline"],
-                        "airline_code": best["airline"][:2].upper(),
-                        "airline_logo": f"https://www.gstatic.com/flights/airline_logos/70px/{best['airline'][:2].upper()}.png",
+                        "airline_code": iata_code,
+                        "airline_logo": f"https://www.gstatic.com/flights/airline_logos/70px/{iata_code}.png" if iata_code else None,
                         "stops": stops_label,
                         "stop_count": stops_count,
                         "stop_details": best.get("layover") or ("Direct Nonstop Flight" if stops_count == 0 else f"{stops_count} stop(s)"),
@@ -838,7 +901,7 @@ def _scrape_round_trip_worker_chunk(
 
             initial_url = (
                 "https://www.google.com/travel/flights"
-                f"?q=Flights%20to%20{destination}%20from%20{origin}%20from%20{dep_date_str}%20to%20{init_ret_str}"
+                f"?q=Flights%20from%20{origin}%20airport%20to%20{destination}%20airport%20departing%20{dep_date_str}%20returning%20{init_ret_str}"
                 f"&curr={currency}&hl=en&gl=eg"
             )
 
@@ -883,13 +946,21 @@ def _scrape_round_trip_worker_chunk(
                 # 2. Navigate to the verified cheapest return date flight results
                 target_url = (
                     "https://www.google.com/travel/flights"
-                    f"?q=Flights%20to%20{destination}%20from%20{origin}%20from%20{dep_date_str}%20to%20{best_ret_date}"
+                    f"?q=Flights%20from%20{origin}%20airport%20to%20{destination}%20airport%20departing%20{dep_date_str}%20returning%20{best_ret_date}"
                     f"&curr={currency}&hl=en&gl=eg"
                 )
 
                 if best_ret_date != init_ret_str or not date_prices:
                     page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
-                    page.wait_for_timeout(1000)
+                    page.wait_for_timeout(1200)
+                else:
+                    # Close the Return Date calendar dialog so Cheapest tab & flight cards are clickable
+                    try:
+                        page.keyboard.press("Escape")
+                        page.wait_for_timeout(600)
+                    except Exception:
+                        page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
+                        page.wait_for_timeout(1200)
 
                 # 3. Extract Price Insights
                 insights = extract_price_insights(page)
@@ -907,8 +978,8 @@ def _scrape_round_trip_worker_chunk(
                 try:
                     cheapest_tab = page.get_by_role("tab", name=re.compile("Cheapest", re.I))
                     if cheapest_tab.count() > 0:
-                        cheapest_tab.first.click(timeout=2000)
-                        page.wait_for_timeout(1000)
+                        cheapest_tab.first.click(timeout=4000)
+                        page.wait_for_timeout(1800)
                 except Exception:
                     pass
 
@@ -937,20 +1008,21 @@ def _scrape_round_trip_worker_chunk(
                     stop_details = best_flight.get("layover") or ("Direct Nonstop Flight" if stops_count == 0 else f"{stops_count} stop(s)")
                 elif cheapest_calendar_price:
                     flight_price = float(cheapest_calendar_price)
-                    airline = "Multiple Airlines"
-                    stops_count = 0
-                    stops_label = "Available"
-                    total_time_str = "Varies"
-                    duration_min = 0
+                    airline = "Unknown"
+                    stops_count = None
+                    stops_label = "Unknown"
+                    total_time_str = "Unknown"
+                    duration_min = None
                     is_self_transfer = False
-                    dep_time = "Various"
-                    arr_time = "Various"
-                    stop_details = "Verified on Google Flights"
+                    dep_time = None
+                    arr_time = None
+                    stop_details = "Calendar price only"
                 else:
                     flight_price = None
 
                 if flight_price is not None:
-                    days_before = max(0, (dep_dt - date.today()).days)
+                    utc_today = datetime.now(timezone.utc).date()
+                    days_before = max(0, (dep_dt - utc_today).days)
                     day_of_week = dep_dt.strftime("%A")
 
                     # If date_prices found for window, save ALL return dates (1 to return_window_days)
@@ -962,11 +1034,11 @@ def _scrape_round_trip_worker_chunk(
                     for ret_d in window_dates:
                         if ret_d not in date_prices:
                             continue
-                        ret_p = float(date_prices[ret_d])
+                        ret_p = float(flight_price) if (ret_d == best_ret_date and best_flight) else float(date_prices[ret_d])
                         eval_insights = evaluate_price_against_range(ret_p, insights)
                         ret_url = (
                             "https://www.google.com/travel/flights"
-                            f"?q=Flights%20to%20{destination}%20from%20{origin}%20from%20{dep_date_str}%20to%20{ret_d}"
+                            f"?q=Flights%20from%20{origin}%20airport%20to%20{destination}%20airport%20departing%20{dep_date_str}%20returning%20{ret_d}"
                             f"&curr={currency}&hl=en&gl=eg"
                         )
 
@@ -981,7 +1053,7 @@ def _scrape_round_trip_worker_chunk(
                             card_tot = total_time_str
                             card_dur = duration_min
                         else:
-                            card_airline = airline if airline != "Multiple Airlines" else "Google Flights"
+                            card_airline = airline
                             card_stops = stops_label
                             card_stop_count = stops_count
                             card_details = f"Round trip returning {ret_d}"
@@ -990,6 +1062,8 @@ def _scrape_round_trip_worker_chunk(
                             card_arr = arr_time
                             card_tot = total_time_str
                             card_dur = duration_min
+
+                        iata_code = get_airline_code(card_airline)
 
                         record = {
                             "id": f"GF_RT_{origin}_{destination}_{dep_date_str}_{ret_d}",
@@ -1013,8 +1087,8 @@ def _scrape_round_trip_worker_chunk(
                             "typical_price_max": eval_insights.get("typical_max"),
                             "typical_price_range": eval_insights.get("typical_range", ""),
                             "airline": card_airline,
-                            "airline_code": card_airline[:2].upper() if card_airline else "GF",
-                            "airline_logo": f"https://www.gstatic.com/flights/airline_logos/70px/{card_airline[:2].upper()}.png" if card_airline else "",
+                            "airline_code": iata_code,
+                            "airline_logo": f"https://www.gstatic.com/flights/airline_logos/70px/{iata_code}.png" if iata_code else None,
                             "stops": card_stops,
                             "stop_count": card_stop_count,
                             "stop_details": card_details,

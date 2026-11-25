@@ -73,7 +73,7 @@ class DailyFlightScheduler:
                     if flight_data and "current_lowest_price" in flight_data:
                         self.progress_state["latest_cheapest"] = {
                             "route": route_key,
-                            "date": flight_data["date"],
+                            "date": flight_data.get("departure_date") or flight_data.get("date"),
                             "price": flight_data["current_lowest_price"],
                             "airline": flight_data["airline"]
                         }

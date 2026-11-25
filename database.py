@@ -1,6 +1,6 @@
 import time
 import os
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 import psycopg2
 from psycopg2.extras import RealDictCursor, execute_values
 from dotenv import load_dotenv
@@ -109,26 +109,37 @@ def init_tables():
                 UPDATE public.{table}
                 SET 
                     day_of_week = TRIM(TO_CHAR(departure_date, 'Day')),
-                    days_before = GREATEST(0, (departure_date - CURRENT_DATE))
+                    days_before = GREATEST(0, (departure_date - (scraped_at AT TIME ZONE 'UTC')::date))
                 WHERE day_of_week IS NULL OR day_of_week = 'Unknown';
             """)
 
-            # Backfill typical price range from other dates on the same route if missing
+            # Backfill typical price range from latest route scrape if missing, and re-evaluate price_rating
             cur.execute(f"""
                 WITH route_ranges AS (
-                    SELECT origin_code, destination_code, 
-                           MAX(typical_price_min) as t_min, 
-                           MAX(typical_price_max) as t_max,
-                           MAX(typical_price_range) as t_range
+                    SELECT DISTINCT ON (origin_code, destination_code)
+                           origin_code, destination_code,
+                           typical_price_min AS t_min,
+                           typical_price_max AS t_max,
+                           typical_price_range AS t_range
                     FROM public.{table}
-                    WHERE typical_price_min IS NOT NULL
-                    GROUP BY origin_code, destination_code
+                    WHERE typical_price_min IS NOT NULL AND typical_price_max IS NOT NULL
+                    ORDER BY origin_code, destination_code, scraped_at DESC
                 )
                 UPDATE public.{table} f
                 SET 
                     typical_price_min = rr.t_min,
                     typical_price_max = rr.t_max,
-                    typical_price_range = rr.t_range
+                    typical_price_range = rr.t_range,
+                    price_rating = CASE
+                        WHEN f.current_lowest_price < rr.t_min THEN 'low'
+                        WHEN f.current_lowest_price > rr.t_max THEN 'high'
+                        ELSE 'typical'
+                    END,
+                    price_labels = CASE
+                        WHEN f.current_lowest_price < rr.t_min THEN 'Prices are currently low for your search'
+                        WHEN f.current_lowest_price > rr.t_max THEN 'Prices are currently high for your search'
+                        ELSE 'Prices are currently typical for your search'
+                    END
                 FROM route_ranges rr
                 WHERE f.origin_code = rr.origin_code 
                   AND f.destination_code = rr.destination_code
@@ -182,14 +193,17 @@ def save_flights_batch(flights: list, trip_type: str = "round-trip") -> int:
         prev_prices = {}
 
         if route_pairs:
-            # Pre-fetch typical price ranges
+            # Pre-fetch latest typical price ranges
             try:
                 cur.execute(
                     f"""
                     SELECT DISTINCT ON (origin_code, destination_code)
                            origin_code, destination_code, typical_price_min, typical_price_max, typical_price_range
                     FROM public.{table}
-                    WHERE (origin_code, destination_code) IN %s AND typical_price_min IS NOT NULL
+                    WHERE (origin_code, destination_code) IN %s
+                      AND typical_price_min IS NOT NULL
+                      AND typical_price_max IS NOT NULL
+                    ORDER BY origin_code, destination_code, scraped_at DESC
                     """,
                     (tuple(route_pairs),)
                 )
@@ -258,21 +272,41 @@ def save_flights_batch(flights: list, trip_type: str = "round-trip") -> int:
             # Dates
             try:
                 dep_dt = datetime.strptime(dep_str, "%Y-%m-%d").date()
-                days_before = fl.get("days_before") if fl.get("days_before") is not None else max(0, (dep_dt - date.today()).days)
+                utc_today = datetime.now(timezone.utc).date()
+                days_before = fl.get("days_before") if fl.get("days_before") is not None else max(0, (dep_dt - utc_today).days)
                 day_of_week = fl.get("day_of_week") or dep_dt.strftime("%A")
             except Exception:
                 days_before = 0
                 day_of_week = "Unknown"
 
-            # Typical range
+            # Typical range & consistent rating evaluation
             t_min = fl.get("typical_price_min")
             t_max = fl.get("typical_price_max")
             t_range = fl.get("typical_price_range")
             if (t_min is None or t_max is None) and (orig, dest) in typical_cache:
                 c_min, c_max, c_rng = typical_cache[(orig, dest)]
-                t_min = t_min or c_min
-                t_max = t_max or c_max
+                t_min = t_min if t_min is not None else c_min
+                t_max = t_max if t_max is not None else c_max
                 t_range = t_range or c_rng
+
+            p_rating = fl.get("price_rating", "typical")
+            p_labels = fl.get("price_labels", "Prices are currently typical for your search")
+            p_advice = fl.get("prediction_advice")
+            if t_min is not None and t_max is not None and curr_price > 0:
+                if curr_price < float(t_min):
+                    p_rating = "low"
+                    p_labels = "Prices are currently low for your search"
+                    status_txt = f"${curr_price:.0f} is low"
+                elif curr_price > float(t_max):
+                    p_rating = "high"
+                    p_labels = "Prices are currently high for your search"
+                    status_txt = f"${curr_price:.0f} is high"
+                else:
+                    p_rating = "typical"
+                    p_labels = "Prices are currently typical for your search"
+                    status_txt = f"${curr_price:.0f} is typical"
+                rng_txt = t_range or f"${float(t_min):.0f}–${float(t_max):.0f}"
+                p_advice = f"The least expensive flights usually cost between {rng_txt}. ({status_txt})"
 
             # Self-transfer check
             is_st = bool(
@@ -301,17 +335,17 @@ def save_flights_batch(flights: list, trip_type: str = "round-trip") -> int:
                 curr_price,
                 fl.get("currency", "USD"),
                 price_delta,
-                fl.get("price_labels", "Prices are currently typical"),
-                fl.get("price_rating", "typical"),
-                fl.get("prediction_advice"),
+                p_labels,
+                p_rating,
+                p_advice,
                 t_min,
                 t_max,
                 t_range,
-                fl.get("airline") or "Multiple Airlines",
+                fl.get("airline") or "Unknown",
                 fl.get("airline_code"),
                 fl.get("airline_logo"),
-                fl.get("stops") or "Available",
-                fl.get("stop_count", 0),
+                fl.get("stops") or "Unknown",
+                fl.get("stop_count"),
                 fl.get("stop_details"),
                 is_st,
                 fl.get("departure_time"),

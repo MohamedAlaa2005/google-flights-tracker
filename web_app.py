@@ -193,7 +193,8 @@ def _run_30_days_task(origin: str, destination: str, start_date: str, currency: 
         if fl and "current_lowest_price" in fl:
             current_scrape_state["saved_count"] += 1
             current_scrape_state["latest_flight"] = fl
-            add_log(f"Day {cur}/30 [{fl['date']}]: ${fl['current_lowest_price']} ({fl['airline']} - {fl['stops']})", "info")
+            d_str = fl.get("departure_date") or fl.get("date") or f"Day {cur}"
+            add_log(f"Day {cur}/30 [{d_str}]: ${fl['current_lowest_price']} ({fl['airline']} - {fl['stops']})", "info")
         else:
             d_str = fl.get("date", f"Day {cur}") if fl else f"Day {cur}"
             add_log(f"Day {cur}/30 [{d_str}]: No flights available on this date", "warn")
