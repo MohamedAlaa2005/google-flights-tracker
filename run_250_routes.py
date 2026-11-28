@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Stand-Alone Top 250 Routes Google Flights Scraper & Supabase Synchronizer
-Runs 30-day scans using 3 parallel Playwright workers per route, extracting the true
-cheapest fare and re-evaluating it against Google Flights' typical predicted price range.
+Stand-Alone Top 250 Routes Google Flights Scraper & Supabase Synchronizer.
+Supports 3-batch (100/100/50) or N-batch balanced partitioning, optional same-day
+gap resumption (--skip-existing-today), and fast schema initialization.
 """
 import sys
 import argparse
@@ -12,7 +12,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Force UTF-8 encoding on standard output for console stability
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -22,53 +21,60 @@ import google_flights_engine
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s"
+    format="%(asctime)s [%(levelname)s] %(message)s",
 )
 logger = logging.getLogger("Run250Routes")
 
 
+def resolve_route_slice(args):
+    n = len(TOP_250_ROUTES)
+    if args.num_batches and args.batch is not None:
+        if args.batch < 1 or args.batch > args.num_batches:
+            raise ValueError(f"--batch must be between 1 and --num-batches={args.num_batches}")
+        chunk = (n + args.num_batches - 1) // args.num_batches
+        start_idx = (args.batch - 1) * chunk
+        end_idx = min(args.batch * chunk, n)
+        return TOP_250_ROUTES[start_idx:end_idx], f"Batch {args.batch}/{args.num_batches} (Routes {start_idx + 1}-{end_idx})"
+    if args.batch == 1:
+        return TOP_250_ROUTES[0:100], "Batch 1 (Routes 1-100)"
+    if args.batch == 2:
+        return TOP_250_ROUTES[100:200], "Batch 2 (Routes 101-200)"
+    if args.batch == 3:
+        return TOP_250_ROUTES[200:250], "Batch 3 (Routes 201-250)"
+    if args.start_index is not None or args.end_index is not None:
+        start_idx = args.start_index or 0
+        end_idx = args.end_index if args.end_index is not None else n
+        return TOP_250_ROUTES[start_idx:end_idx], f"Routes {start_idx + 1}-{end_idx}"
+    if args.limit:
+        return TOP_250_ROUTES[: args.limit], f"First {args.limit} Routes"
+    return TOP_250_ROUTES, "All 250 Routes"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Scrape Top 250 Routes on Google Flights and sync to Supabase.")
-    parser.add_argument("--batch", type=int, choices=[1, 2, 3], default=None, help="Batch 1-3 (1: 1-100, 2: 101-200, 3: 201-250)")
+    parser.add_argument("--batch", type=int, default=None, help="Batch index (1-based)")
+    parser.add_argument("--num-batches", type=int, default=None, help="Total balanced batches across 250 routes (e.g. 5)")
     parser.add_argument("--start-index", type=int, default=None, help="Custom starting route index (0-based)")
     parser.add_argument("--end-index", type=int, default=None, help="Custom ending route index (0-based)")
     parser.add_argument("--limit", type=int, default=None, help="Limit number of routes to process (e.g. 5 for testing).")
     parser.add_argument("--days", type=int, default=30, help="Days to look ahead (default: 30).")
     parser.add_argument("--delay", type=float, default=0.2, help="Delay between page requests (default: 0.2s).")
+    parser.add_argument("--skip-existing-today", action="store_true", help="Skip (route, departure_date) pairs already scraped today (UTC).")
     parser.add_argument("--dry-run", action="store_true", help="Do not persist to Supabase.")
     args = parser.parse_args()
 
-    # Ensure Supabase schema & columns exist (catch locks so worker never crashes on startup)
     try:
-        database.init_tables()
+        database.init_tables(run_backfills=False)
     except Exception as init_err:
         logger.warning(f"Database schema init check bypassed: {init_err}")
 
-    if args.batch == 1:
-        start_idx, end_idx = 0, 100
-        routes_to_run = TOP_250_ROUTES[start_idx:end_idx]
-        batch_label = "Batch 1 (Routes 1-100)"
-    elif args.batch == 2:
-        start_idx, end_idx = 100, 200
-        routes_to_run = TOP_250_ROUTES[start_idx:end_idx]
-        batch_label = "Batch 2 (Routes 101-200)"
-    elif args.batch == 3:
-        start_idx, end_idx = 200, 250
-        routes_to_run = TOP_250_ROUTES[start_idx:end_idx]
-        batch_label = "Batch 3 (Routes 201-250)"
-    elif args.start_index is not None or args.end_index is not None:
-        start_idx = args.start_index or 0
-        end_idx = args.end_index if args.end_index is not None else len(TOP_250_ROUTES)
-        routes_to_run = TOP_250_ROUTES[start_idx:end_idx]
-        batch_label = f"Routes {start_idx + 1}-{end_idx}"
-    elif args.limit:
-        routes_to_run = TOP_250_ROUTES[:args.limit]
-        batch_label = f"First {args.limit} Routes"
-    else:
-        routes_to_run = TOP_250_ROUTES
-        batch_label = "All 250 Routes" 
+    routes_to_run, batch_label = resolve_route_slice(args)
     total_routes = len(routes_to_run)
     save_db = not args.dry_run
+
+    existing_today = database.get_scraped_dates_today("one-way") if (args.skip_existing_today and save_db) else None
+    if existing_today:
+        logger.info(f"Resume mode active: loaded today's existing scrapes for {len(existing_today)} routes.")
 
     logger.info(f"==> Launching batch scan across {total_routes} routes [{batch_label}] ({args.days} days each) <==")
     start_time = datetime.now()
@@ -87,7 +93,9 @@ def main():
         save_to_supabase=save_db,
         routes_subset=routes_to_run,
         days_count=args.days,
-        on_route_progress=on_progress
+        delay_sec=args.delay,
+        existing_dates_by_route=existing_today,
+        on_route_progress=on_progress,
     )
 
     elapsed = datetime.now() - start_time
@@ -100,4 +108,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

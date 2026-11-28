@@ -2,8 +2,8 @@ import os
 import time
 import logging
 import threading
-from datetime import datetime, date, timedelta
-from typing import Dict, Any, Optional
+from datetime import datetime, timedelta
+from typing import Dict, Any, Optional, Callable
 
 import schedule
 import google_flights_engine
@@ -11,6 +11,7 @@ from routes import TOP_250_ROUTES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("SchedulerService")
+
 
 class DailyFlightScheduler:
     def __init__(self, daily_time: str = "12:00"):
@@ -29,7 +30,7 @@ class DailyFlightScheduler:
             "current_day": 0,
             "total_days": 30,
             "latest_cheapest": None,
-            "total_saved": 0
+            "total_saved": 0,
         }
 
     def _log(self, msg: str, status_type: str = "info"):
@@ -61,6 +62,9 @@ class DailyFlightScheduler:
                     self._log("Scheduler execution stopped.", "warn")
                     break
 
+                if idx > 0 and idx % 20 == 0:
+                    google_flights_engine.restart_chrome()
+
                 orig = route["origin"]
                 dest = route["destination"]
                 route_key = f"{orig}-{dest}"
@@ -75,19 +79,27 @@ class DailyFlightScheduler:
                             "route": route_key,
                             "date": flight_data.get("departure_date") or flight_data.get("date"),
                             "price": flight_data["current_lowest_price"],
-                            "airline": flight_data["airline"]
+                            "airline": flight_data["airline"],
                         }
-                        self._log(f"[{idx+1}/{total_routes}] {route_key} Day {cur_day}/30: ${flight_data['current_lowest_price']} ({flight_data.get('airline', 'Flight')})", "info")
+                        self._log(
+                            f"[{idx+1}/{total_routes}] {route_key} Day {cur_day}/30: "
+                            f"${flight_data['current_lowest_price']} ({flight_data.get('airline', 'Flight')})",
+                            "info",
+                        )
 
-                results = google_flights_engine.scrape_30_days_range(
-                    origin=orig,
-                    destination=dest,
-                    save_to_supabase=True,
-                    delay_sec=0.2,
-                    on_progress=_day_progress
-                )
-                total_saved += len(results)
-                self.progress_state["total_saved"] = total_saved
+                try:
+                    results = google_flights_engine.scrape_30_days_range(
+                        origin=orig,
+                        destination=dest,
+                        save_to_supabase=True,
+                        delay_sec=0.2,
+                        on_progress=_day_progress,
+                    )
+                    total_saved += len(results)
+                    self.progress_state["total_saved"] = total_saved
+                except Exception as route_err:
+                    self._log(f"[{idx+1}/{total_routes}] Route {route_key} error: {route_err}; recovering Chrome...", "warn")
+                    google_flights_engine.restart_chrome()
 
             self.last_status = f"Completed successfully. Saved/updated {total_saved} cheapest flights in Supabase."
             self._log(f"==> Daily Flight Scraper Completed. Total saved: {total_saved} <==", "success")
@@ -96,6 +108,10 @@ class DailyFlightScheduler:
             self.last_status = f"Error: {str(e)}"
             self._log(f"Scheduler job encountered an error: {e}", "error")
         finally:
+            try:
+                google_flights_engine.kill_chrome()
+            except Exception:
+                pass
             self.is_scraping = False
 
     def trigger_now(self) -> Dict[str, Any]:
@@ -103,7 +119,7 @@ class DailyFlightScheduler:
         if os.getenv("VERCEL"):
             return {
                 "success": True,
-                "message": "Vercel Serverless Mode: Live database active. Background Chrome scraping runs via local runner (python run_250_routes.py) or Docker."
+                "message": "Vercel Serverless Mode: Live database active. Background Chrome scraping runs via local runner (python run_250_routes.py) or Docker.",
             }
 
         if self.is_scraping:
@@ -145,10 +161,9 @@ class DailyFlightScheduler:
                 "last_run": "Supabase Connected",
                 "next_run": "Daily 12:00 PM",
                 "status": "Vercel Serverless Dashboard (Database Live)",
-                "progress": self.progress_state
+                "progress": self.progress_state,
             }
 
-        # Calculate next scheduled run
         now = datetime.now()
         target_time = datetime.strptime(self.daily_time, "%H:%M").time()
         next_run = datetime.combine(now.date(), target_time)
@@ -162,9 +177,8 @@ class DailyFlightScheduler:
             "last_run": self.last_run or "Not run yet",
             "next_run": next_run.strftime("%Y-%m-%d %H:%M:%S"),
             "status": self.last_status,
-            "progress": self.progress_state
+            "progress": self.progress_state,
         }
 
-# Global singleton scheduler instance
-scheduler_instance = DailyFlightScheduler(daily_time="12:00")
 
+scheduler_instance = DailyFlightScheduler(daily_time="12:00")

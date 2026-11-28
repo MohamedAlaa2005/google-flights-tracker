@@ -15,27 +15,36 @@ on:
           - all
           - oneway
           - roundtrip
+      skip_existing_today:
+        description: 'Skip route-dates already scraped today (UTC) for backfill/resume'
+        required: false
+        default: true
+        type: boolean
 
 jobs:
   # ============================================================
-  # STAGE 1: ONE-WAY FLIGHTS (3 Parallel Batches: 100, 100, 50)
+  # STAGE 1: ONE-WAY FLIGHTS (5 Balanced Parallel Batches x 50 Routes)
   # ============================================================
   scrape-oneway:
     if: inputs.target != 'roundtrip'
     name: "One-Way | ${{ matrix.desc }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 240
 
     strategy:
       fail-fast: false
       matrix:
         include:
           - batch: 1
-            desc: "Batch 1 (Routes 1-100)"
+            desc: "Batch 1/5 (Routes 1-50)"
           - batch: 2
-            desc: "Batch 2 (Routes 101-200)"
+            desc: "Batch 2/5 (Routes 51-100)"
           - batch: 3
-            desc: "Batch 3 (Routes 201-250)"
+            desc: "Batch 3/5 (Routes 101-150)"
+          - batch: 4
+            desc: "Batch 4/5 (Routes 151-200)"
+          - batch: 5
+            desc: "Batch 5/5 (Routes 201-250)"
 
     steps:
       - name: Checkout Code
@@ -64,29 +73,36 @@ jobs:
           SUPABASE_PASSWORD: ${{ secrets.SUPABASE_PASSWORD || 'OlcvPogBrneuhYW7' }}
           SUPABASE_ONE_WAY_USER: ${{ secrets.SUPABASE_ONE_WAY_USER || 'postgres.uopbpkiogtspjwiyiaxe' }}
         run: |
-          python run_250_routes.py --batch ${{ matrix.batch }}
+          EXTRA_FLAG=""
+          if [ "${{ inputs.skip_existing_today }}" != "false" ]; then
+            EXTRA_FLAG="--skip-existing-today"
+          fi
+          python run_250_routes.py --batch ${{ matrix.batch }} --num-batches 5 $EXTRA_FLAG
 
   # ============================================================
-  # STAGE 2: ROUND-TRIP FLIGHTS (Runs after One-Way Completes)
-  # 3 Parallel Batches: 100, 100, 50
+  # STAGE 2: ROUND-TRIP FLIGHTS (5 Balanced Parallel Batches x 50 Routes)
   # ============================================================
   scrape-roundtrip:
     needs: [scrape-oneway]
     if: always() && (inputs.target != 'oneway')
     name: "Round-Trip | ${{ matrix.desc }}"
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 240
 
     strategy:
       fail-fast: false
       matrix:
         include:
           - batch: 1
-            desc: "Batch 1 (Routes 1-100)"
+            desc: "Batch 1/5 (Routes 1-50)"
           - batch: 2
-            desc: "Batch 2 (Routes 101-200)"
+            desc: "Batch 2/5 (Routes 51-100)"
           - batch: 3
-            desc: "Batch 3 (Routes 201-250)"
+            desc: "Batch 3/5 (Routes 101-150)"
+          - batch: 4
+            desc: "Batch 4/5 (Routes 151-200)"
+          - batch: 5
+            desc: "Batch 5/5 (Routes 201-250)"
 
     steps:
       - name: Checkout Code
@@ -115,4 +131,8 @@ jobs:
           SUPABASE_PASSWORD: ${{ secrets.SUPABASE_PASSWORD || 'OlcvPogBrneuhYW7' }}
           SUPABASE_ROUND_TRIP_USER: ${{ secrets.SUPABASE_ROUND_TRIP_USER || 'postgres.afqmwnbuvsothamcbdpv' }}
         run: |
-          python run_250_routes_round_trip.py --batch ${{ matrix.batch }} --days 14 --return-window 14
+          EXTRA_FLAG=""
+          if [ "${{ inputs.skip_existing_today }}" != "false" ]; then
+            EXTRA_FLAG="--skip-existing-today"
+          fi
+          python run_250_routes_round_trip.py --batch ${{ matrix.batch }} --num-batches 5 --days 14 --return-window 14 $EXTRA_FLAG
