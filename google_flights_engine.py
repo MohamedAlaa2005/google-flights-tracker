@@ -50,39 +50,47 @@ BADGE_NOISE_RE = re.compile(
 )
 
 AIRLINE_IATA_MAP = {
-    "aegean": "A3", "aer lingus": "EI", "aeromexico": "AM", "air arabia": "G9",
-    "air astana": "KC", "air canada": "AC", "air china": "CA", "air europa": "UX",
-    "air france": "AF", "air india": "AI", "air india express": "IX", "air macau": "NX",
-    "air new zealand": "NZ", "air serbia": "JU", "airasia": "AK", "airasia x": "D7",
-    "akasa air": "QP", "alaska": "AS", "all nippon airways": "NH", "ana": "NH",
-    "allegiant": "G4", "american": "AA", "asiana": "OZ", "austrian": "OS",
+    "aegean": "A3", "aer lingus": "EI", "aerolineas argentinas": "AR", "aeromexico": "AM",
+    "air arabia": "G9", "air astana": "KC", "air blue": "PA", "air cairo": "SM",
+    "air canada": "AC", "air china": "CA", "air europa": "UX", "air france": "AF",
+    "air india": "AI", "air india express": "IX", "air macau": "NX", "air new zealand": "NZ",
+    "air premia": "YP", "air seoul": "RS", "air serbia": "JU", "airasia": "AK",
+    "airasia x": "D7", "airblue": "PA", "ajet": "VF", "akasa air": "QP",
+    "alaska": "AS", "all nippon airways": "NH", "allegiant": "G4", "american": "AA",
+    "ana": "NH", "arajet": "DM", "asiana": "OZ", "austrian": "OS",
     "avianca": "AV", "azul": "AD", "bamboo airways": "QH", "batik air": "ID",
     "british airways": "BA", "brussels airlines": "SN", "cathay pacific": "CX",
     "cebu pacific": "5J", "china airlines": "CI", "china eastern": "MU",
     "china southern": "CZ", "condor": "DE", "copa": "CM", "delta": "DL",
     "easyjet": "U2", "egyptair": "MS", "el al": "LY", "emirates": "EK",
     "ethiopian": "ET", "etihad": "EY", "eurowings": "EW", "eva air": "BR",
-    "fiji airways": "FJ", "finnair": "AY", "flair airlines": "F8", "flyadeal": "F3",
-    "flydubai": "FZ", "flynas": "XY", "frontier": "F9", "garuda indonesia": "GA",
-    "gol": "G3", "gulf air": "GF", "hainan": "HU", "hawaiian": "HA",
-    "iberia": "IB", "icelandair": "FI", "indigo": "6E", "ita": "AZ",
-    "jal": "JL", "jazeera airways": "J9", "jeju air": "7C", "jet2": "LS",
-    "jetblue": "B6", "jetstar": "JQ", "jin air": "LJ", "kenya airways": "KQ",
-    "klm": "KL", "korean air": "KE", "kuwait airways": "KU", "latam": "LA",
-    "lot": "LO", "lufthansa": "LH", "malaysia airlines": "MH",
-    "middle east airlines": "ME", "norse atlantic": "N0", "norwegian": "DY",
-    "oman air": "WY", "pegasus": "PC", "philippine airlines": "PR",
+    "fiji airways": "FJ", "finnair": "AY", "fitsair": "8D", "flair airlines": "F8",
+    "flyadeal": "F3", "flydubai": "FZ", "flynas": "XY", "flysafair": "FA",
+    "frontier": "F9", "garuda indonesia": "GA", "gol": "G3",
+    "green africa airways": "Q9", "gulf air": "GF", "hainan": "HU", "hawaiian": "HA",
+    "hk express": "UO", "hong kong express": "UO", "iberia": "IB", "icelandair": "FI",
+    "indigo": "6E", "ita": "AZ", "jal": "JL", "jazeera": "J9",
+    "jazeera airways": "J9", "jeju air": "7C", "jet2": "LS", "jetblue": "B6",
+    "jetstar": "JQ", "jin air": "LJ", "kenya airways": "KQ", "klm": "KL",
+    "km malta airlines": "KM", "korean air": "KE", "kuwait airways": "KU", "latam": "LA",
+    "lion": "JT", "lion air": "JT", "lot": "LO", "lufthansa": "LH",
+    "malaysia airlines": "MH", "middle east airlines": "ME", "nesma airlines": "NE",
+    "nile air": "NP", "norse atlantic": "N0", "norwegian": "DY", "oman air": "WY",
+    "peach": "MM", "peach aviation": "MM", "pegasus": "PC", "philippine airlines": "PR",
     "play": "OG", "porter": "PD", "qantas": "QF", "qatar airways": "QR",
     "royal air maroc": "AT", "royal brunei": "BI", "royal jordanian": "RJ",
     "ryanair": "FR", "sas": "SK", "saudia": "SV", "scoot": "TR",
-    "shenzhen": "ZH", "singapore airlines": "SQ", "sky airline": "H2",
-    "southwest": "WN", "spicejet": "SG", "spirit": "NK", "spring airlines": "9C",
-    "srilankan": "UL", "sunexpress": "XQ", "swiss": "LX", "tap air portugal": "TP",
-    "thai airways": "TG", "transavia": "TO", "tui": "BY", "turkish airlines": "TK",
-    "t'way air": "TW", "united": "UA", "vietjet": "VJ", "vietnam airlines": "VN",
-    "virgin atlantic": "VS", "virgin australia": "VA", "viva": "VB",
-    "viva aerobus": "VB", "volaris": "Y4", "vueling": "VY", "westjet": "WS",
-    "wizz air": "W6", "wizz air malta": "W4", "zipair": "ZG",
+    "shenzhen": "ZH", "singapore airlines": "SQ", "sky airline": "H2", "sky express": "GQ",
+    "skymark": "BC", "skymark airlines": "BC", "southwest": "WN", "spicejet": "SG",
+    "spirit": "NK", "spring airlines": "9C", "srilankan": "UL", "sunexpress": "XQ",
+    "swiss": "LX", "tap air portugal": "TP", "thai airways": "TG", "thai lion air": "SL",
+    "thai vietjet air": "VZ", "transavia": "TO", "tui": "BY", "turkish airlines": "TK",
+    "t'way air": "TW", "united": "UA", "us bangla airlines": "BS",
+    "us-bangla airlines": "BS", "vietjet": "VJ", "vietnam airlines": "VN",
+    "vietravel airlines": "VU", "virgin atlantic": "VS", "virgin australia": "VA",
+    "viva": "VB", "viva aerobus": "VB", "volaris": "Y4", "volotea": "V7",
+    "vueling": "VY", "westjet": "WS", "wizz air": "W6", "wizz air malta": "W4",
+    "zipair": "ZG",
 }
 
 # Known airline prefixes/tokens used to split concatenated DOM spans (e.g. "LufthansaSWISS", "Aer LingusAmerican")
@@ -125,12 +133,16 @@ def get_airline_code(airline_name: str) -> Optional[str]:
     low = airline_name.lower().strip()
     if low in AIRLINE_IATA_MAP:
         return AIRLINE_IATA_MAP[low]
-    first_part = low.split(",")[0].strip()
-    if first_part in AIRLINE_IATA_MAP:
-        return AIRLINE_IATA_MAP[first_part]
-    for name_key, code in sorted(AIRLINE_IATA_MAP.items(), key=lambda kv: -len(kv[0])):
-        if low.startswith(name_key):
-            return code
+    sorted_items = sorted(AIRLINE_IATA_MAP.items(), key=lambda kv: -len(kv[0]))
+    for part in low.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if token in AIRLINE_IATA_MAP:
+            return AIRLINE_IATA_MAP[token]
+        for name_key, code in sorted_items:
+            if token.startswith(name_key):
+                return code
     return None
 
 
@@ -1065,18 +1077,27 @@ def _scrape_single_rt_date(
                 f"?q=Flights%20from%20{origin}%20airport%20to%20{destination}%20airport%20departing%20{dep_date_str}%20returning%20{best_ret_date}"
                 f"&curr={currency}&hl=en&gl=eg"
             )
+            navigated_target = False
             if best_ret_date != init_ret_str or not date_prices:
                 page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
+                dismiss_consent_if_present(page)
+                navigated_target = True
                 try:
-                    page.locator("li").filter(has_text=re.compile(r"\$\d")).first.wait_for(state="visible", timeout=5000)
+                    page.locator("li").filter(has_text=re.compile(r"\$\d")).first.wait_for(state="visible", timeout=7000)
                 except Exception:
                     pass
             else:
                 try:
                     page.keyboard.press("Escape")
-                    page.wait_for_timeout(450)
+                    page.locator("li").filter(has_text=re.compile(r"\$\d")).first.wait_for(state="visible", timeout=3500)
                 except Exception:
                     page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
+                    dismiss_consent_if_present(page)
+                    navigated_target = True
+                    try:
+                        page.locator("li").filter(has_text=re.compile(r"\$\d")).first.wait_for(state="visible", timeout=7000)
+                    except Exception:
+                        pass
 
             insights = extract_price_insights(page)
             route_key = (origin, destination)
@@ -1106,6 +1127,27 @@ def _scrape_single_rt_date(
                 page.wait_for_timeout(600)
                 best_flight, cheapest_nonstop = read_flight_options(page, dep_date_str)
 
+            if not best_flight:
+                try:
+                    best_tab = page.get_by_role("tab", name=re.compile("Best", re.I))
+                    if best_tab.count() > 0:
+                        best_tab.first.click(timeout=2500)
+                        page.wait_for_timeout(800)
+                        best_flight, cheapest_nonstop = read_flight_options(page, dep_date_str)
+                except Exception:
+                    pass
+
+            if not best_flight and not navigated_target:
+                try:
+                    page.goto(target_url, wait_until="domcontentloaded", timeout=20000)
+                    dismiss_consent_if_present(page)
+                    page.locator("li").filter(has_text=re.compile(r"\$\d")).first.wait_for(state="visible", timeout=7000)
+                    page.mouse.wheel(0, 500)
+                    page.wait_for_timeout(400)
+                    best_flight, cheapest_nonstop = read_flight_options(page, dep_date_str)
+                except Exception:
+                    pass
+
             if best_flight:
                 flight_price = float(best_flight["price_usd"])
                 airline = best_flight["airline"]
@@ -1119,7 +1161,7 @@ def _scrape_single_rt_date(
                 dep_time = best_flight["dep_time"]
                 arr_time = best_flight["arr_time"]
                 stop_details = best_flight.get("layover") or ("Direct Nonstop Flight" if stops_count == 0 else f"{stops_count} stop(s)")
-            elif cheapest_calendar_price:
+            elif cheapest_calendar_price and attempt == max_retries:
                 flight_price = float(cheapest_calendar_price)
                 airline = "Unknown"
                 stops_count = None
